@@ -102,10 +102,11 @@ def log_trans(a, b, c, cache={}):
     return cache[a, b, c]
 
 
-def viterbi(ws):
+def viterbi(ws, ems=None):
+    """ems: optional per-position {tag: log emission score}, so later parts can plug in other emission models."""
     best = {("<s>", "<s>"): (0.0, [])}  # state = (prev tag, tag)
     for i, w in enumerate(ws):
-        em = log_emit(w, i == 0)
+        em = ems[i] if ems else log_emit(w, i == 0)
         new = {}
         for (a, b), (s, path) in best.items():
             for c, e in em.items():
