@@ -51,8 +51,10 @@ def encode(sents, name, pool=None, bs=64):
     return {l: np.load(p, mmap_mode="r") for l, p in paths.items()}
 
 
-def knn_votes(Q, T, t_tags, k=K, chunk=2048):
-    """For each query row: {tag: similarity-weighted vote share} of its k nearest training rows (cosine)."""
+def knn_votes(Q, T, t_tags, k=K, chunk=2048, names=None):
+    """For each query row: {tag: similarity-weighted vote share} of its k nearest training rows (cosine).
+    t_tags are indices into names (default: the POS tag list)."""
+    names = names or TAGS
     T = torch.nn.functional.normalize(torch.from_numpy(np.asarray(T)).to(dev_).float(), dim=1).half()
     tag_ids = torch.tensor(t_tags, device=dev_)
     out = []
@@ -62,17 +64,18 @@ def knn_votes(Q, T, t_tags, k=K, chunk=2048):
         for sv, iv in zip(sims.float().clamp(min=0).cpu().numpy(), tag_ids[idx].cpu().numpy()):
             v = defaultdict(float)
             for sim, t in zip(sv, iv):
-                v[TAGS[t]] += sim
+                v[names[t]] += sim
             tot = sum(v.values()) or 1
             out.append({t: x / tot for t, x in v.items()})
     return out
 
 
-def knn_votes_same_word(Q, q_words, T, t_words, t_tags, k=K):
+def knn_votes_same_word(Q, q_words, T, t_words, t_tags, k=K, names=None):
     """Like knn_votes, but a known word only looks at training occurrences of the same word
     (so the vectors are used to disambiguate in context, not to find look-alike words).
     Unknown words fall back to the vote over all training tokens."""
-    votes = knn_votes(Q, T, t_tags, k)  # global fallback
+    names = names or TAGS
+    votes = knn_votes(Q, T, t_tags, k, names=names)  # global fallback
     t_occ, q_occ = defaultdict(list), defaultdict(list)
     for i, w in enumerate(t_words):
         t_occ[w].append(i)
@@ -88,7 +91,7 @@ def knn_votes_same_word(Q, q_words, T, t_words, t_tags, k=K):
         for r, (sv, iv) in enumerate(zip(sims.clamp(min=0).cpu().numpy(), idx.cpu().numpy())):
             v = defaultdict(float)
             for sim, j in zip(sv, iv):
-                v[TAGS[t_tags[ti[j]]]] += sim
+                v[names[t_tags[ti[j]]]] += sim
             tot = sum(v.values()) or 1
             votes[qi[r]] = {t: x / tot for t, x in v.items()}
     return votes
