@@ -1,1 +1,3 @@
 __pycache__/
+*.tgz
+partB/data/
